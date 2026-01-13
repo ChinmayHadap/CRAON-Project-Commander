@@ -1,0 +1,195 @@
+<Window x:Class="CRAON.ProjectCommander.App.Views.TaskEditorDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:CRAON.ProjectCommander.App.Views"
+        mc:Ignorable="d"
+        Title="Task Editor" Height="700" Width="700"
+        WindowStartupLocation="CenterOwner"
+        Background="#F5F5F5"
+        ResizeMode="CanResize">
+    <Border Background="White" Margin="20" CornerRadius="8" BorderBrush="#E0E0E0" BorderThickness="1">
+        <Grid Margin="30">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <TextBlock Grid.Row="0" 
+                       Text="📋 Task Details" 
+                       FontSize="22" 
+                       FontWeight="Bold" 
+                       Foreground="#2C3E50"
+                       Margin="0,0,0,20"/>
+
+            <!-- Form -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <!-- Task ID -->
+                    <TextBlock Text="Task ID" FontSize="13" Foreground="#7F8C8D" Margin="0,0,0,5"/>
+                    <TextBox x:Name="TaskIdTextBox" 
+                             FontSize="14" 
+                             Padding="10" 
+                             Margin="0,0,0,15"
+                             IsReadOnly="True"
+                             Background="#ECEFF1"/>
+
+                    <!-- Title -->
+                    <TextBlock Text="Title *" FontSize="13" Foreground="#7F8C8D" Margin="0,0,0,5"/>
+                    <TextBox x:Name="TitleTextBox" 
+                             FontSize="14" 
+                             Padding="10" 
+                             Margin="0,0,0,15"/>
+
+                    <!-- Project -->
+                    <TextBlock Text="Project *" FontSize="13" Foreground="#7F8C8D" Margin="0,0,0,5"/>
+                    <ComboBox x:Name="ProjectComboBox" 
+                              DisplayMemberPath="Name"
+                              FontSize="14" 
+                              Padding="10,8" 
+                              Margin="0,0,0,15"/>
+
+                    <!-- Status and Priority (side by side) -->
+                    <Grid Margin="0,0,0,15">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="20"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Status" FontSize="13" Foreground="#7F8C8D" Margin="0,0,0,5"/>
+                            <ComboBox x:Name="StatusComboBox" 
+                                      FontSize="14" 
+                                      Padding="10,8">
+                                <ComboBoxItem Content="To Do" IsSelected="True"/>
+                                <ComboBoxItem Content="In Progress"/>
+                                <ComboBoxItem Content="Blocked"/>
+                                <ComboBoxItem Content="Done"/>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Priority" FontSize="13" Foreground="#7F8C8D" Margin="0,0,0,5"/>
+                            <ComboBox x:Name="PriorityComboBox" 
+                                      FontSize="14" 
+                                      Padding="10,8">
+                                <ComboBoxItem Content="P1"/>
+                                <ComboBoxItem Content="P2" IsSelected="True"/>
+                                <ComboBoxItem Content="P3"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Assignee and Due Date (side by side) -->
+                    <Grid Margin="0,0,0,15">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="20"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Assignee" FontSize="13" Foreground="#7F8C8D" Margin="0,0,0,5"/>
+                            <TextBox x:Name="AssigneeTextBox" 
+                                     FontSize="14" 
+                                     Padding="10"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Due Date" FontSize="13" Foreground="#7F8C8D" Margin="0,0,0,5"/>
+                            <TextBox x:Name="DueDatePicker" 
+                                     FontSize="14" 
+                                     Padding="10"
+                                     ToolTip="Format: YYYY-MM-DD"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Tags -->
+                    <TextBlock Text="Tags (comma-separated)" FontSize="13" Foreground="#7F8C8D" Margin="0,0,0,5"/>
+                    <TextBox x:Name="TagsTextBox" 
+                             FontSize="14" 
+                             Padding="10" 
+                             Margin="0,0,0,15"
+                             ToolTip="Example: backend, api, urgent"/>
+
+                    <!-- Notes -->
+                    <TextBlock Text="Notes" FontSize="13" Foreground="#7F8C8D" Margin="0,0,0,5"/>
+                    <TextBox x:Name="NotesTextBox" 
+                             FontSize="14" 
+                             Padding="10" 
+                             Height="80"
+                             TextWrapping="Wrap"
+                             AcceptsReturn="True"
+                             VerticalScrollBarVisibility="Auto"
+                             Margin="0,0,0,15"/>
+
+
+                    <!-- Remark (NAT-generated) with Fill Button -->
+                    <TextBlock Text="Remark (AI-generated)" FontSize="13" Foreground="#7F8C8D" Margin="0,0,0,5"/>
+                    <Grid Margin="0,0,0,15">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        
+                        <TextBox x:Name="RemarkTextBox" 
+                                 Grid.Column="0"
+                                 FontSize="14" 
+                                 Padding="10" 
+                                 Height="60"
+                                 TextWrapping="Wrap"
+                                 AcceptsReturn="True"
+                                 VerticalScrollBarVisibility="Auto"
+                                 Background="#FFF9E6"/>
+                        
+                        <Button x:Name="FillRemarkButton"
+                                Grid.Column="2"
+                                Content="🤖 Fill"
+                                Click="FillRemarkButton_Click"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="12,8"
+                                VerticalAlignment="Top"
+                                ToolTip="Use AI to generate a remark"/>
+                    </Grid>
+
+                    <!-- Git Tracking -->
+                    <TextBlock Text="Git Branch" FontSize="13" Foreground="#7F8C8D" Margin="0,0,0,5"/>
+                    <TextBox x:Name="GitBranchTextBox" 
+                             FontSize="14" 
+                             Padding="10" 
+                             Margin="0,0,0,15"
+                             ToolTip="Example: feature/TC-0102-task-name"/>
+
+                    <TextBlock Text="Git Commit" FontSize="13" Foreground="#7F8C8D" Margin="0,0,0,5"/>
+                    <TextBox x:Name="GitCommitTextBox" 
+                             FontSize="14" 
+                             Padding="10" 
+                             ToolTip="Last commit hash"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Buttons -->
+            <StackPanel Grid.Row="2" 
+                        Orientation="Horizontal" 
+                        HorizontalAlignment="Right"
+                        Margin="0,20,0,0">
+                <Button x:Name="SaveButton"
+                        Content="💾 Save"
+                        Click="SaveButton_Click"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Padding="25,10"
+                        Margin="0,0,10,0"/>
+                <Button x:Name="CancelButton"
+                        Content="Cancel"
+                        Click="CancelButton_Click"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="25,10"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>
