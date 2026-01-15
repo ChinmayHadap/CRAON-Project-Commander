@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using CRAON.ProjectCommander.Core.Contracts.Import;
+using CRAON.ProjectCommander.Core.Enums;
 using CRAON.ProjectCommander.Core.Interfaces;
 using CRAON.ProjectCommander.Core.Models;
 using CRAON.ProjectCommander.Data;
@@ -11,17 +12,13 @@ namespace CRAON.ProjectCommander.Services;
 
 public sealed partial class ProjectPlanImportService : IProjectPlanImportService
 {
-    private static readonly HashSet<string> ProjectPriorities = new(["P1","P2","P3","P4"]);
-    private static readonly HashSet<string> TaskPriorities    = new(["P1","P2","P3","P4"]);
-
-    private static readonly HashSet<string> ProjectStatuses = new(["Planned","Active","On Hold","Completed","Cancelled"]);
-    private static readonly HashSet<string> TaskStatuses    = new(["To Do","In Progress","Blocked","Done"]);
-
     private readonly AppDbContext _db;
+    private readonly IIdService _idService;
 
-    public ProjectPlanImportService(AppDbContext db)
+    public ProjectPlanImportService(AppDbContext db, IIdService idService)
     {
         _db = db;
+        _idService = idService;
     }
 
     public async Task<ProjectPlanBatchImportResult> ImportBatchAsync(string jsonLines)
@@ -88,6 +85,12 @@ public sealed partial class ProjectPlanImportService : IProjectPlanImportService
         }
 
         if (plan is null) return Fail("Invalid JSON: empty payload.");
+        
+        return await ImportPlanModelAsync(plan);
+    }
+
+    public async Task<ProjectPlanImportResult> ImportPlanModelAsync(ProjectPlanImportV1 plan)
+    {
         if (!string.Equals(plan.Schema, "craon.project_plan.v1", StringComparison.Ordinal))
             return Fail("Invalid schema. Expected 'craon.project_plan.v1'.");
 
@@ -108,13 +111,23 @@ public sealed partial class ProjectPlanImportService : IProjectPlanImportService
         if (string.IsNullOrWhiteSpace(p.Name)) return Fail("Project.name is required.");
         if (p.Name.Length > 200) return Fail("Project.name max 200 chars.");
         if (string.IsNullOrWhiteSpace(p.Client)) return Fail("Project.client is required.");
-        if (p.Client.Length > 200) return Fail("Project.client max 200 chars.");
-        if (!ProjectPriorities.Contains(p.Priority)) return Fail("Project.priority must be P1, P2, P3, or P4.");
-        if (p.Status is not null && !ProjectStatuses.Contains(p.Status)) return Fail("Project.status is invalid.");
+        
+        // Parse Priority
+        if (!Enum.TryParse<Priority>(p.Priority, true, out var projectPriority))
+             return Fail("Project.priority must be P1, P2, P3.");
+
+        // Parse Status
+        ProjectStatus projectStatus = ProjectStatus.Planned;
+        if (p.Status != null)
+        {
+             var statusStr = p.Status.Replace(" ", "", StringComparison.OrdinalIgnoreCase);
+             if (!Enum.TryParse(statusStr, true, out projectStatus))
+                 return Fail($"Project.status '{p.Status}' is invalid.");
+        }
 
         // Load or create Project
         Project projectEntity;
-        var now = DateTime.UtcNow.ToString("o");
+        var now = DateTime.UtcNow;
 
         if (mode == "update")
         {
@@ -129,17 +142,21 @@ public sealed partial class ProjectPlanImportService : IProjectPlanImportService
         }
         else
         {
-            projectEntity = new Project { ProjectId = IdGenerators.NextProjectId(_db) };
+            projectEntity = new Project { ProjectId = _idService.NextProjectId() };
         }
 
         // Apply project fields
         projectEntity.Name = p.Name;
         projectEntity.Client = p.Client;
-        projectEntity.Priority = p.Priority;
-        projectEntity.Status = p.Status ?? (projectEntity.Status ?? "Planned");
+        projectEntity.Priority = projectPriority;
+        
+        if (p.Status != null)
+            projectEntity.Status = projectStatus;
+
         projectEntity.Description = p.Description ?? projectEntity.Description ?? "";
 
-        if (string.IsNullOrWhiteSpace(projectEntity.CreatedAt)) projectEntity.CreatedAt = now;
+        // Handle creation time: if new (CreatedAt == minvalue) set it
+        if (projectEntity.CreatedAt == default) projectEntity.CreatedAt = now;
         projectEntity.UpdatedAt = now;
 
         if (_db.Entry(projectEntity).State == EntityState.Detached) _db.Projects.Add(projectEntity);
@@ -174,39 +191,43 @@ public sealed partial class ProjectPlanImportService : IProjectPlanImportService
         ref int sort,
         ref int created,
         ref int updated,
-        string nowIso)
+        DateTime now)
     {
         // Normalize
         t.Title = (t.Title ?? "").Trim();
         t.Priority = (t.Priority ?? "").Trim();
         t.Status = string.IsNullOrWhiteSpace(t.Status) ? null : t.Status.Trim();
 
-        // Handle null/empty title - use taskId or default
+        // Handle null/empty title
         if (string.IsNullOrWhiteSpace(t.Title))
         {
-            if (!string.IsNullOrWhiteSpace(t.TaskId))
-            {
-                t.Title = $"Task {t.TaskId}";
-            }
-            else
-            {
-                t.Title = "Untitled Task";
-            }
+            t.Title = !string.IsNullOrWhiteSpace(t.TaskId) ? $"Task {t.TaskId}" : "Untitled Task";
         }
 
         if (t.Title.Length > 500)
             throw new InvalidOperationException("Task.title max 500 chars.");
-        if (!TaskPriorities.Contains(t.Priority))
-            throw new InvalidOperationException("Task.priority must be P1, P2, P3, or P4.");
-        if (t.Status is not null && !TaskStatuses.Contains(t.Status))
-            throw new InvalidOperationException("Task.status is invalid.");
 
-        // Parse due date (optional)
-        string? dueIso = null;
+        // Parse Priority
+        if (!Enum.TryParse<Priority>(t.Priority, true, out var taskPriority))
+            throw new InvalidOperationException($"Task.priority '{t.Priority}' invalid.");
+
+        // Parse Status
+        ProjectTaskStatus? taskStatus = null;
+        if (t.Status != null)
+        {
+            var statusStr = t.Status.Replace(" ", "", StringComparison.OrdinalIgnoreCase);
+            if (Enum.TryParse<ProjectTaskStatus>(statusStr, true, out var parsedStatus))
+                taskStatus = parsedStatus;
+            else
+                throw new InvalidOperationException($"Task.status '{t.Status}' is invalid.");
+        }
+
+        // Parse due date
+        DateTime? due = null;
         if (!string.IsNullOrWhiteSpace(t.DueDate))
         {
-            if (DateTime.TryParse(t.DueDate, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var due))
-                dueIso = due.ToString("o");
+            if (DateTime.TryParse(t.DueDate, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var d))
+                due = d;
             else
                 throw new InvalidOperationException("Task.dueDate is not a valid date/ISO string.");
         }
@@ -229,26 +250,31 @@ public sealed partial class ProjectPlanImportService : IProjectPlanImportService
         }
         else
         {
-            entity = new TaskItem { TaskId = IdGenerators.NextTaskId(_db) };
+            entity = new TaskItem { TaskId = _idService.NextTaskId() };
         }
 
         // Apply
         entity.ProjectId = projectId;
         entity.ParentTaskId = parentTaskId;
         entity.Title = t.Title;
-        entity.Priority = t.Priority;
-        entity.Status = t.Status ?? (entity.Status ?? "To Do");
+        entity.Priority = taskPriority;
+        
+        if (taskStatus.HasValue)
+            entity.Status = taskStatus.Value;
+        
+        // If status is still default for new entity, ensure it's ToDo (default)
+        
         entity.Notes = t.Notes ?? entity.Notes ?? "";
         entity.Remark = t.Remark ?? entity.Remark ?? "";
         entity.Assignee = t.Assignee ?? entity.Assignee ?? "Chinmay";
-        entity.DueDate = dueIso;
+        entity.DueDate = due;
         entity.Tags = t.Tags ?? entity.Tags ?? "";
         entity.GitBranch = t.GitBranch;
         entity.GitCommit = t.GitCommit;
 
         if (entity.SortOrder <= 0) entity.SortOrder = sort++;
-        if (string.IsNullOrWhiteSpace(entity.CreatedAt)) entity.CreatedAt = nowIso;
-        entity.UpdatedAt = nowIso;
+        if (entity.CreatedAt == default) entity.CreatedAt = now;
+        entity.UpdatedAt = now;
 
         if (_db.Entry(entity).State == EntityState.Detached)
         {
@@ -264,7 +290,7 @@ public sealed partial class ProjectPlanImportService : IProjectPlanImportService
         {
             foreach (var st in t.Subtasks)
             {
-                ImportTaskRecursive(projectId, entity.TaskId, st, mode, ref sort, ref created, ref updated, nowIso);
+                ImportTaskRecursive(projectId, entity.TaskId, st, mode, ref sort, ref created, ref updated, now);
             }
         }
     }

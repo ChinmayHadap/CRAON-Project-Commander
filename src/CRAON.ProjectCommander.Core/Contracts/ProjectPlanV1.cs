@@ -12,6 +12,9 @@ public class ProjectPlanTask
     
     [JsonPropertyName("priority")]
     public string Priority { get; set; } = "P2";
+
+    [JsonPropertyName("status")]
+    public string? Status { get; set; }
     
     [JsonPropertyName("subtasks")]
     public List<ProjectPlanTask> Subtasks { get; set; } = new();
@@ -30,6 +33,9 @@ public class ProjectPlanProject
     
     [JsonPropertyName("client")]
     public string Client { get; set; } = "";
+
+    [JsonPropertyName("status")]
+    public string? Status { get; set; }
 }
 
 public class ProjectPlanV1

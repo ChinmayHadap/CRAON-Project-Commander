@@ -5,6 +5,7 @@ namespace CRAON.ProjectCommander.Core.Interfaces;
 public interface IProjectPlanImportService
 {
     Task<ProjectPlanImportResult> ImportAsync(string json);
+    Task<ProjectPlanImportResult> ImportPlanModelAsync(ProjectPlanImportV1 plan);
     Task<ProjectPlanBatchImportResult> ImportBatchAsync(string jsonLines);
 }
 

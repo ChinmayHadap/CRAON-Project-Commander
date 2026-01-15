@@ -1,7 +1,10 @@
+using System;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using CRAON.ProjectCommander.Core.Enums;
 using CRAON.ProjectCommander.Core.Interfaces;
 using CRAON.ProjectCommander.Core.Contracts;
+using CRAON.ProjectCommander.Core.Contracts.Import;
 using CRAON.ProjectCommander.Core.Models;
 using CRAON.ProjectCommander.Data;
 
@@ -13,156 +16,66 @@ public class WorkflowService : IWorkflowService
     private readonly IIdService _idService;
     private readonly ITaskService _taskService;
     private readonly INatClient _natClient;
+    private readonly IProjectPlanImportService _importService;
 
     public WorkflowService(
         AppDbContext context,
         IIdService idService,
         ITaskService taskService,
-        INatClient natClient)
+        INatClient natClient,
+        IProjectPlanImportService importService)
     {
         _context = context;
         _idService = idService;
         _taskService = taskService;
         _natClient = natClient;
+        _importService = importService;
     }
 
     public async Task<string> ImportPlanAsync(ProjectPlanV1 plan)
     {
-        var mode = plan.Mode?.ToLower() ?? "create";
-        Project? project = null;
-
-        // Handle project - update or create
-        if (!string.IsNullOrEmpty(plan.Project.ProjectId))
+        // 1. Map ProjectPlanV1 to ProjectPlanImportV1
+        var importPlan = new ProjectPlanImportV1
         {
-            // Try to find existing project
-            project = await _context.Projects
-                .FirstOrDefaultAsync(p => p.ProjectId == plan.Project.ProjectId);
-
-            if (project != null)
+            Schema = plan.Schema,
+            Mode = plan.Mode,
+            Project = new ProjectImportV1
             {
-                // UPDATE existing project
-                project.Name = plan.Project.Name;
-                project.Client = plan.Project.Client;
-                project.Priority = plan.Project.Priority;
-                project.UpdatedAt = DateTime.UtcNow.ToString("o");
-            }
-            else if (mode == "update")
-            {
-                throw new Exception($"Project {plan.Project.ProjectId} not found and mode is 'update'");
-            }
-        }
-
-        if (project == null)
-        {
-            // CREATE new project
-            project = new Project
-            {
-                ProjectId = _idService.NextProjectId(),
+                ProjectId = plan.Project.ProjectId,
                 Name = plan.Project.Name,
                 Client = plan.Project.Client,
                 Priority = plan.Project.Priority,
-                Status = "Planned",
-                CreatedAt = DateTime.UtcNow.ToString("o"),
-                UpdatedAt = DateTime.UtcNow.ToString("o")
-            };
-
-            _context.Projects.Add(project);
-            await _context.SaveChangesAsync();
-        }
-
-        // Handle tasks
-        int sortOrder = 0;
-        int tasksCreated = 0;
-        int tasksUpdated = 0;
-
-        foreach (var planTask in plan.Tasks)
-        {
-            TaskItem? task = null;
-
-            // Try to find existing task by ID
-            if (!string.IsNullOrEmpty(planTask.TaskId))
-            {
-                task = await _context.Tasks
-                    .FirstOrDefaultAsync(t => t.TaskId == planTask.TaskId);
-            }
-
-            if (task != null)
-            {
-                // UPDATE existing task
-                task.Title = planTask.Title;
-                task.Priority = planTask.Priority;
-                task.UpdatedAt = DateTime.UtcNow.ToString("o");
-                await _taskService.UpdateTaskAsync(task);
-                tasksUpdated++;
-            }
-            else if (mode != "update")
-            {
-                // CREATE new task (for create or upsert mode)
-                task = await CreateTaskFromPlanAsync(planTask, project.ProjectId, null, sortOrder++);
-                tasksCreated++;
-            }
-            else
-            {
-                throw new Exception($"Task {planTask.TaskId} not found and mode is 'update'");
-            }
-
-            // Handle subtasks
-            if (task != null)
-            {
-                int subSortOrder = 0;
-                foreach (var subTask in planTask.Subtasks)
-                {
-                    TaskItem? subtask = null;
-
-                    // Try to find existing subtask by ID
-                    if (!string.IsNullOrEmpty(subTask.TaskId))
-                    {
-                        subtask = await _context.Tasks
-                            .FirstOrDefaultAsync(t => t.TaskId == subTask.TaskId);
-                    }
-
-                    if (subtask != null)
-                    {
-                        // UPDATE existing subtask
-                        subtask.Title = subTask.Title;
-                        subtask.Priority = subTask.Priority;
-                        subtask.UpdatedAt = DateTime.UtcNow.ToString("o");
-                        await _taskService.UpdateTaskAsync(subtask);
-                        tasksUpdated++;
-                    }
-                    else if (mode != "update")
-                    {
-                        // CREATE new subtask
-                        await CreateTaskFromPlanAsync(subTask, project.ProjectId, task.TaskId, subSortOrder++);
-                        tasksCreated++;
-                    }
-                }
-            }
-        }
-
-        await _context.SaveChangesAsync();
-
-        return $"Import completed: {tasksCreated} created, {tasksUpdated} updated";
-    }
-
-    private async Task<TaskItem> CreateTaskFromPlanAsync(ProjectPlanTask planTask, string projectId, string? parentTaskId, int sortOrder)
-    {
-        var task = new TaskItem
-        {
-            ProjectId = projectId,
-            ParentTaskId = parentTaskId,
-            Title = planTask.Title,
-            Priority = planTask.Priority,
-            Status = "To Do",
-            SortOrder = sortOrder
+                Status = plan.Project.Status // Pass through string, validated in service
+            },
+            Tasks = plan.Tasks.Select(MapTask).ToList()
         };
 
-        return await _taskService.CreateTaskAsync(task);
+        // 2. Delegate to ProjectPlanImportService
+        var result = await _importService.ImportPlanModelAsync(importPlan);
+
+        if (!result.Success)
+        {
+            throw new Exception($"Import failed: {result.Message}");
+        }
+
+        return $"Import completed: {result.TasksCreated} created, {result.TasksUpdated} updated";
+    }
+
+    private TaskImportV1 MapTask(ProjectPlanTask t)
+    {
+        return new TaskImportV1
+        {
+            TaskId = t.TaskId,
+            Title = t.Title,
+            Priority = t.Priority,
+            Status = t.Status, // Pass through
+            Subtasks = t.Subtasks?.Select(MapTask).ToList()
+        };
     }
 
     public async Task FillRemarkAsync(string taskId)
     {
-        var task = await _taskService.GetTaskAsync(taskId);
+        var task = await _context.Tasks.FirstOrDefaultAsync(t => t.TaskId == taskId);
         if (task == null) return;
 
         // Check if NAT is enabled
@@ -172,13 +85,14 @@ public class WorkflowService : IWorkflowService
         if (natEnabled?.Value != "true") return;
 
         // Build task JSON
+        // Convert Enums to string for JSON payload
         var taskJson = JsonSerializer.Serialize(new
         {
             schema = "craon.task.v1",
             task_id = task.TaskId,
             title = task.Title,
-            status = task.Status,
-            priority = task.Priority,
+            status = task.Status.ToString(), // "ToDo", "InProgress" etc.
+            priority = task.Priority.ToString(),
             notes = task.Notes,
             assignee = task.Assignee
         });
@@ -190,9 +104,11 @@ public class WorkflowService : IWorkflowService
         {
             // Apply next_actions
             NatActionApplier.Apply(task, response.Value);
-            await _taskService.UpdateTaskAsync(task);
+            
+            // Allow manual update of timestamp
+            task.UpdatedAt = DateTime.UtcNow;
 
-            // Log NAT run
+             // Log NAT run (added to context)
             var natRun = new NatRun
             {
                 EntityType = "task",
@@ -201,13 +117,11 @@ public class WorkflowService : IWorkflowService
                 ResponseJson = JsonSerializer.Serialize(response.Value),
                 Schema = response.Value.Schema,
                 Confidence = response.Value.Confidence,
-                CreatedAt = DateTime.UtcNow.ToString("o")
+                CreatedAt = DateTime.UtcNow
             };
-
             _context.NatRuns.Add(natRun);
-            await _context.SaveChangesAsync();
 
-            // Log activity
+            // Log activity (added to context)
             var activity = new TaskActivity
             {
                 ActivityId = _idService.NextActivityId(),
@@ -215,10 +129,23 @@ public class WorkflowService : IWorkflowService
                 EventType = "NAT_APPLY",
                 OldValue = "",
                 NewValue = response.Value.Remark,
-                CreatedAt = DateTime.UtcNow.ToString("o")
+                CreatedAt = DateTime.UtcNow
             };
-
             _context.TaskActivities.Add(activity);
+            
+            // Also log standard update activity since we changed the task
+            var updateActivity = new TaskActivity
+            {
+                 ActivityId = _idService.NextActivityId(),
+                 TaskId = taskId,
+                 EventType = "UPDATE",
+                 OldValue = "",
+                 NewValue = $"Updated via NAT: {response.Value.Remark}",
+                 CreatedAt = DateTime.UtcNow
+            };
+            _context.TaskActivities.Add(updateActivity);
+
+            // Single SaveChanges for Task Update, NatRun, and Activities
             await _context.SaveChangesAsync();
         }
     }
@@ -232,10 +159,10 @@ public class WorkflowService : IWorkflowService
         var summary = new
         {
             total_tasks = tasks.Count,
-            completed = tasks.Count(t => t.Status == "Done"),
-            in_progress = tasks.Count(t => t.Status == "In Progress"),
-            blocked = tasks.Count(t => t.Status == "Blocked"),
-            p1_open = tasks.Count(t => t.Priority == "P1" && t.Status != "Done")
+            completed = tasks.Count(t => t.Status == ProjectTaskStatus.Done),
+            in_progress = tasks.Count(t => t.Status == ProjectTaskStatus.InProgress),
+            blocked = tasks.Count(t => t.Status == ProjectTaskStatus.Blocked),
+            p1_open = tasks.Count(t => t.Priority == Priority.P1 && t.Status != ProjectTaskStatus.Done)
         };
 
         return JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true });

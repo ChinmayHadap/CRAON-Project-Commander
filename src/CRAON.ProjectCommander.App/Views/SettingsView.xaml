@@ -155,6 +155,22 @@
                                 Style="{StaticResource SecondaryButtonStyle}"
                                 Padding="15,8"/>
                     </StackPanel>
+
+                    <!-- Sync Status -->
+                    <Border Background="#ECEFF1" CornerRadius="4" Padding="10" Margin="0,15,0,0">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                <TextBlock Text="Last Sync:" FontWeight="SemiBold" Margin="0,0,5,0"/>
+                                <TextBlock Text="{Binding LastSyncTime}"/>
+                                <TextBlock Text="|" Margin="10,0,10,0" Foreground="Gray"/>
+                                <TextBlock Text="{Binding LastSyncStatus}" FontWeight="Bold"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding LastSyncMessage}" 
+                                       FontSize="12" 
+                                       Foreground="#78909C" 
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Border>
 

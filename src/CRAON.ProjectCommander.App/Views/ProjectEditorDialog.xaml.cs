@@ -1,5 +1,7 @@
+using System;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
+using CRAON.ProjectCommander.Core.Enums;
 using CRAON.ProjectCommander.Core.Interfaces;
 using CRAON.ProjectCommander.Core.Models;
 using CRAON.ProjectCommander.Data;
@@ -27,9 +29,10 @@ public partial class ProjectEditorDialog : Window
             ClientTextBox.Text = existingProject.Client;
             
             // Set Status ComboBox
+            var targetStatus = existingProject.Status == ProjectStatus.InProgress ? "In Progress" : existingProject.Status.ToString();
             foreach (System.Windows.Controls.ComboBoxItem item in StatusComboBox.Items)
             {
-                if (item.Content.ToString() == existingProject.Status)
+                if (item.Content.ToString() == targetStatus)
                 {
                     StatusComboBox.SelectedItem = item;
                     break;
@@ -37,9 +40,10 @@ public partial class ProjectEditorDialog : Window
             }
             
             // Set Priority ComboBox
+            var targetPriority = existingProject.Priority.ToString();
             foreach (System.Windows.Controls.ComboBoxItem item in PriorityComboBox.Items)
             {
-                if (item.Content.ToString() == existingProject.Priority)
+                if (item.Content.ToString() == targetPriority)
                 {
                     PriorityComboBox.SelectedItem = item;
                     break;
@@ -71,6 +75,15 @@ public partial class ProjectEditorDialog : Window
             using var scope = App.Services.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+            // Parse Status
+            var statusStr = (StatusComboBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content.ToString() ?? "Planned";
+            var statusClean = statusStr.Replace(" ", "");
+            Enum.TryParse<ProjectStatus>(statusClean, true, out var status);
+
+            // Parse Priority
+            var priorityStr = (PriorityComboBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content.ToString() ?? "P2";
+            Enum.TryParse<Priority>(priorityStr, true, out var priority);
+
             if (_isEditMode && _existingProject != null)
             {
                 // Re-attach the entity to the new context
@@ -79,10 +92,10 @@ public partial class ProjectEditorDialog : Window
                 {
                     project.Name = NameTextBox.Text.Trim();
                     project.Client = ClientTextBox.Text.Trim();
-                    project.Status = (StatusComboBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content.ToString() ?? "Planned";
-                    project.Priority = (PriorityComboBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content.ToString() ?? "P2";
+                    project.Status = status;
+                    project.Priority = priority;
                     project.Description = DescriptionTextBox.Text.Trim();
-                    project.UpdatedAt = DateTime.UtcNow.ToString("o");
+                    project.UpdatedAt = DateTime.UtcNow;
 
                     context.Projects.Update(project);
                 }
@@ -95,11 +108,11 @@ public partial class ProjectEditorDialog : Window
                     ProjectId = ProjectIdTextBox.Text,
                     Name = NameTextBox.Text.Trim(),
                     Client = ClientTextBox.Text.Trim(),
-                    Status = (StatusComboBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content.ToString() ?? "Planned",
-                    Priority = (PriorityComboBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content.ToString() ?? "P2",
+                    Status = status,
+                    Priority = priority,
                     Description = DescriptionTextBox.Text.Trim(),
-                    CreatedAt = DateTime.UtcNow.ToString("o"),
-                    UpdatedAt = DateTime.UtcNow.ToString("o")
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
                 };
 
                 context.Projects.Add(project);

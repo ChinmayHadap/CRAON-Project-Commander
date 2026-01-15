@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using CRAON.ProjectCommander.App.Commands;
 using CRAON.ProjectCommander.Core.Interfaces;
 using CRAON.ProjectCommander.Data;
+using CRAON.ProjectCommander.Services.Security;
 
 namespace CRAON.ProjectCommander.App.ViewModels;
 
@@ -25,6 +26,11 @@ public class SettingsViewModel : ViewModelBase
     private string _githubRepo = "";
     private bool _githubAutoSync;
     private bool _isTestingGitHub;
+
+    // Sync Status
+    private string _lastSyncStatus = "";
+    private string _lastSyncMessage = "";
+    private string _lastSyncTime = "";
 
     public SettingsViewModel(INatClient natClient, IGitHubService githubService)
     {
@@ -108,6 +114,24 @@ public class SettingsViewModel : ViewModelBase
         set => SetProperty(ref _isTestingGitHub, value);
     }
 
+    public string LastSyncStatus
+    {
+        get => _lastSyncStatus;
+        set => SetProperty(ref _lastSyncStatus, value);
+    }
+
+    public string LastSyncMessage
+    {
+        get => _lastSyncMessage;
+        set => SetProperty(ref _lastSyncMessage, value);
+    }
+
+    public string LastSyncTime
+    {
+        get => _lastSyncTime;
+        set => SetProperty(ref _lastSyncTime, value);
+    }
+
     public ICommand TestConnectionCommand { get; }
     public ICommand SaveCommand { get; }
     public ICommand TestGitHubCommand { get; }
@@ -125,10 +149,27 @@ public class SettingsViewModel : ViewModelBase
         AutoFillRemark = settings.GetValueOrDefault("nat.auto_fill_remark", "false") == "true";
 
         // Load GitHub settings
-        GitHubToken = settings.GetValueOrDefault("github.token", "");
+        // Decrypt token (handles both encrypted and legacy plaintext)
+        var encryptedToken = settings.GetValueOrDefault("github.token", "");
+        GitHubToken = EncryptionService.Unprotect(encryptedToken) ?? "";
+        
         GitHubOwner = settings.GetValueOrDefault("github.owner", "");
         GitHubRepo = settings.GetValueOrDefault("github.repo", "");
         GitHubAutoSync = settings.GetValueOrDefault("github.auto_sync", "false") == "true";
+
+        // Sync Status
+        LastSyncStatus = settings.GetValueOrDefault("github.sync_status", "Never");
+        LastSyncMessage = settings.GetValueOrDefault("github.sync_message", "");
+        
+        var lastSyncStr = settings.GetValueOrDefault("github.last_sync", "");
+        if (DateTime.TryParse(lastSyncStr, out var date))
+        {
+            LastSyncTime = date.ToLocalTime().ToString("g");
+        }
+        else
+        {
+            LastSyncTime = "Never";
+        }
     }
 
     private void LoadDatabasePath()
@@ -198,7 +239,10 @@ public class SettingsViewModel : ViewModelBase
             await UpdateSettingAsync(context, "nat.auto_fill_remark", AutoFillRemark.ToString().ToLower());
 
             // GitHub settings
-            await UpdateSettingAsync(context, "github.token", GitHubToken);
+            // Encrypt token before saving
+            var encryptedToken = EncryptionService.Protect(GitHubToken) ?? "";
+            await UpdateSettingAsync(context, "github.token", encryptedToken);
+            
             await UpdateSettingAsync(context, "github.owner", GitHubOwner);
             await UpdateSettingAsync(context, "github.repo", GitHubRepo);
             await UpdateSettingAsync(context, "github.auto_sync", GitHubAutoSync.ToString().ToLower());
@@ -276,6 +320,9 @@ public class SettingsViewModel : ViewModelBase
             
             await _githubService.SyncTaskStatusesAsync();
             
+            // Reload to show update status
+            await LoadSettingsAsync();
+            
             System.Windows.MessageBox.Show(
                 "Sync completed successfully!",
                 "GitHub Sync",
@@ -285,6 +332,9 @@ public class SettingsViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            // Reload to show failed status
+            await LoadSettingsAsync();
+
             System.Windows.MessageBox.Show(
                 $"Error syncing with GitHub:\n{ex.Message}",
                 "Sync Error",

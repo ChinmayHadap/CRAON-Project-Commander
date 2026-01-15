@@ -3,6 +3,7 @@ using System.Windows.Input;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using CRAON.ProjectCommander.App.Commands;
+using CRAON.ProjectCommander.Core.Enums;
 using CRAON.ProjectCommander.Core.Interfaces;
 using CRAON.ProjectCommander.Core.Models;
 using CRAON.ProjectCommander.Data;
@@ -128,12 +129,19 @@ public class TasksGridViewModel : ViewModelBase
 
             if (FilterStatus != "All")
             {
-                query = query.Where(t => t.Status == FilterStatus);
+                 var statusClean = FilterStatus.Replace(" ", "");
+                 if (Enum.TryParse<ProjectTaskStatus>(statusClean, true, out var status))
+                 {
+                      query = query.Where(t => t.Status == status);
+                 }
             }
 
             if (FilterPriority != "All")
             {
-                query = query.Where(t => t.Priority == FilterPriority);
+                 if (Enum.TryParse<Priority>(FilterPriority, true, out var priority))
+                 {
+                      query = query.Where(t => t.Priority == priority);
+                 }
             }
 
             var tasks = await query.OrderBy(t => t.SortOrder).ThenBy(t => t.CreatedAt).ToListAsync();
@@ -175,7 +183,7 @@ public class TasksGridViewModel : ViewModelBase
         if (SelectedTask == null) return;
 
         var result = System.Windows.MessageBox.Show(
-            $"Are you sure you want to delete task '{SelectedTask.Title}'?\\n\\nThis will also delete all subtasks and activity history.",
+            $"Are you sure you want to delete task '{SelectedTask.Title}'?\n\nThis will also delete all subtasks and activity history.",
             "Confirm Delete",
             System.Windows.MessageBoxButton.YesNo,
             System.Windows.MessageBoxImage.Warning
@@ -217,7 +225,7 @@ public class TasksGridViewModel : ViewModelBase
             catch (Exception ex)
             {
                 System.Windows.MessageBox.Show(
-                    $"Error deleting task:\\n{ex.Message}",
+                    $"Error deleting task:\n{ex.Message}",
                     "Error",
                     System.Windows.MessageBoxButton.OK,
                     System.Windows.MessageBoxImage.Error

@@ -26,8 +26,20 @@ public class DbInitializer
             context.Settings.AddRange(
                 new Setting { Key = "nat.enabled", Value = "false" },
                 new Setting { Key = "nat.base_url", Value = "http://localhost:8000" },
-                new Setting { Key = "nat.auto_fill_remark", Value = "false" }
+                new Setting { Key = "nat.auto_fill_remark", Value = "false" },
+                new Setting { Key = "github.sync_interval_minutes", Value = "5" }
             );
+        }
+
+        // Seed initial schema version
+        if (!await context.SchemaVersions.AnyAsync())
+        {
+            context.SchemaVersions.Add(new SchemaVersion
+            {
+                Version = 1,
+                AppliedAt = DateTime.UtcNow.ToString("o"),
+                Description = "Initial schema version"
+            });
         }
 
         await context.SaveChangesAsync();

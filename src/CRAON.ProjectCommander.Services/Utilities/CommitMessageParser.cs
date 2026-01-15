@@ -4,7 +4,8 @@ namespace CRAON.ProjectCommander.Services.Utilities;
 
 public static class CommitMessageParser
 {
-    private static readonly Regex TaskIdPattern = new(@"TC-\d{4}", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    // Supports task IDs of any length (TC-0001 through TC-999999+)
+    private static readonly Regex TaskIdPattern = new(@"TC-\d+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     public static List<string> ExtractTaskIds(string message)
     {

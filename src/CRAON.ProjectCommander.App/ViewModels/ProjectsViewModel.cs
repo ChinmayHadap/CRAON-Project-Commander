@@ -2,11 +2,13 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows.Input;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Win32;
 using CRAON.ProjectCommander.App.Commands;
+using CRAON.ProjectCommander.Core.Enums;
 using CRAON.ProjectCommander.Core.Interfaces;
 using CRAON.ProjectCommander.Core.Models;
 using CRAON.ProjectCommander.Data;
@@ -71,7 +73,10 @@ public class ProjectsViewModel : ViewModelBase
 
         if (FilterStatus != "All")
         {
-            query = query.Where(p => p.Status == FilterStatus);
+            if (Enum.TryParse<ProjectStatus>(FilterStatus, true, out var status))
+            {
+                query = query.Where(p => p.Status == status);
+            }
         }
 
         var projects = await query.OrderByDescending(p => p.CreatedAt).ToListAsync();
@@ -164,7 +169,7 @@ public class ProjectsViewModel : ViewModelBase
                 // Get all projects
                 var projects = await context.Projects.OrderBy(p => p.ProjectId).ToListAsync();
                 
-                // Get all tasks
+                // Get all tasks - Status is enum, sort by enum value? Or keep as is?
                 var allTasks = await context.Tasks.OrderBy(t => t.ProjectId).ThenBy(t => t.SortOrder).ToListAsync();
                 
                 // Build hierarchical structure
@@ -175,8 +180,8 @@ public class ProjectsViewModel : ViewModelBase
                         p.ProjectId,
                         p.Name,
                         p.Client,
-                        p.Status,
-                        p.Priority,
+                        Status = p.Status.ToString(),
+                        Priority = p.Priority.ToString(),
                         p.Description,
                         p.CreatedAt,
                         p.UpdatedAt
@@ -187,8 +192,8 @@ public class ProjectsViewModel : ViewModelBase
                         {
                             t.TaskId,
                             t.Title,
-                            t.Status,
-                            t.Priority,
+                            Status = t.Status.ToString(),
+                            Priority = t.Priority.ToString(),
                             t.Notes,
                             t.Remark,
                             t.Assignee,
@@ -204,8 +209,8 @@ public class ProjectsViewModel : ViewModelBase
                                 {
                                     st.TaskId,
                                     st.Title,
-                                    st.Status,
-                                    st.Priority,
+                                    Status = st.Status.ToString(),
+                                    Priority = st.Priority.ToString(),
                                     st.Notes,
                                     st.Remark,
                                     st.Assignee,
@@ -219,10 +224,14 @@ public class ProjectsViewModel : ViewModelBase
                         .ToList()
                 }).ToList();
                 
-                var json = JsonSerializer.Serialize(exportData, new JsonSerializerOptions 
-                { 
-                    WriteIndented = true 
-                });
+                var options = new JsonSerializerOptions { WriteIndented = true };
+                // Using ToString() in projection above, so no need for converter if I project properties manually.
+                // But wait, I am projecting anonymously. p.Status is Enum.
+                // So I'm relying on Enum being passed. 
+                // Ah, I changed `Status` property to `Status = p.Status.ToString()` in the anonymous object.
+                // This ensures string output. Good.
+                
+                var json = JsonSerializer.Serialize(exportData, options);
                 
                 await File.WriteAllTextAsync(saveDialog.FileName, json);
 
@@ -277,20 +286,20 @@ public class ProjectsViewModel : ViewModelBase
                 
                 foreach (var project in projects)
                 {
-                    // Export project row
-                    csv.AppendLine($"PROJECT,\"{project.ProjectId}\",,,\"{EscapeCsv(project.Name)}\",\"{project.Status}\",\"{project.Priority}\",\"{EscapeCsv(project.Client)}\",,,,\"{project.CreatedAt}\"");
+                    // Export project row - Enum.ToString() is implicit in string interpolation
+                    csv.AppendLine($"PROJECT,\"{project.ProjectId}\",,,\"{EscapeCsv(project.Name)}\",\"{project.Status}\",\"{project.Priority}\",\"{EscapeCsv(project.Client)}\",,,,\"{project.CreatedAt:o}\"");
                     
                     // Export tasks for this project
                     var projectTasks = allTasks.Where(t => t.ProjectId == project.ProjectId && t.ParentTaskId == null).ToList();
                     foreach (var task in projectTasks)
                     {
-                        csv.AppendLine($"TASK,\"{task.TaskId}\",\"{task.ProjectId}\",,\"{EscapeCsv(task.Title)}\",\"{task.Status}\",\"{task.Priority}\",,\"{EscapeCsv(task.Assignee)}\",\"{task.DueDate}\",\"{EscapeCsv(task.Notes)}\",\"{EscapeCsv(task.Tags)}\",\"{task.CreatedAt}\"");
+                        csv.AppendLine($"TASK,\"{task.TaskId}\",\"{task.ProjectId}\",,\"{EscapeCsv(task.Title)}\",\"{task.Status}\",\"{task.Priority}\",,\"{EscapeCsv(task.Assignee)}\",\"{task.DueDate:o}\",\"{EscapeCsv(task.Notes)}\",\"{EscapeCsv(task.Tags)}\",\"{task.CreatedAt:o}\"");
                         
                         // Export subtasks
                         var subtasks = allTasks.Where(st => st.ParentTaskId == task.TaskId).ToList();
                         foreach (var subtask in subtasks)
                         {
-                            csv.AppendLine($"SUBTASK,\"{subtask.TaskId}\",\"{subtask.ProjectId}\",\"{subtask.ParentTaskId}\",\"{EscapeCsv(subtask.Title)}\",\"{subtask.Status}\",\"{subtask.Priority}\",,\"{EscapeCsv(subtask.Assignee)}\",\"{subtask.DueDate}\",\"{EscapeCsv(subtask.Notes)}\",\"{EscapeCsv(subtask.Tags)}\",\"{subtask.CreatedAt}\"");
+                            csv.AppendLine($"SUBTASK,\"{subtask.TaskId}\",\"{subtask.ProjectId}\",\"{subtask.ParentTaskId}\",\"{EscapeCsv(subtask.Title)}\",\"{subtask.Status}\",\"{subtask.Priority}\",,\"{EscapeCsv(subtask.Assignee)}\",\"{subtask.DueDate:o}\",\"{EscapeCsv(subtask.Notes)}\",\"{EscapeCsv(subtask.Tags)}\",\"{subtask.CreatedAt:o}\"");
                         }
                     }
                     

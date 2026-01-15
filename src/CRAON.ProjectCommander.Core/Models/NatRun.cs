@@ -1,3 +1,5 @@
+using System;
+
 namespace CRAON.ProjectCommander.Core.Models;
 
 public class NatRun
@@ -9,5 +11,5 @@ public class NatRun
     public string ResponseJson { get; set; } = "";
     public string Schema { get; set; } = "";       // e.g., craon.task_remark.v1
     public double Confidence { get; set; }
-    public string CreatedAt { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
