@@ -2,6 +2,17 @@
 
 A modern WPF desktop application for managing projects and tasks with AI-powered features.
 
+## Status (22 December 2026)
+
+Last changed on 15 January 2026 (stronger typing, security, logging and screen improvements). No work is recorded since.
+
+What is left to do:
+
+- **Check that the project builds from a fresh clone.** The `build_log.txt` committed with the last change records a failed build with four errors: `ProtectedData` and `DataProtectionScope` are not found in `src/CRAON.ProjectCommander.Services/Security/EncryptionService.cs`. No project file references the `System.Security.Cryptography.ProtectedData` package, which is the usual cause.
+- **No automatic build or test run** is set up.
+- `build_log.txt` is build output and should not be kept in the repository.
+- No task list or roadmap is kept here; `docs/CRAON_ProjectCommander_ImportPlan_vNext.md` describes the import format, not open work.
+
 ## 🎯 Features
 
 ### Core Functionality
